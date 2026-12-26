@@ -4,8 +4,6 @@
 
 ![Snake Arena bot match with the live WebSocket packet stream](./docs/preview.png)
 
-Play an authoritative multiplayer Snake match on a 40 × 40 grid. Split-screen uses two independent WebSocket clients in one browser. The Python opponent joins through the same socket API as a human player.
-
 ## Play and inspect a match
 
 - **Arcade rules** feature wrap-around walls and 60-second score-attack matches. Body collisions stun you for 1.5 seconds and cost 30 points, with a minimum score of zero.
