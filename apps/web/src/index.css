@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f4f4f0;
+  --color-ink: #18181b;
+  --color-player-one: #2563eb;
+  --color-player-two: #ea580c;
+  --color-boost: #84cc16;
+  --font-mono: "JetBrains Mono", "Space Mono", ui-monospace, monospace;
+  --shadow-hard: 4px 4px 0px #18181b;
+}
+
+@layer base {
+  body {
+    @apply min-h-screen bg-paper text-ink;
+  }
+
+  kbd {
+    @apply inline-block rounded-sm border border-b-2 border-ink bg-white px-1.5 font-mono text-xs font-bold text-ink whitespace-nowrap;
+  }
+}

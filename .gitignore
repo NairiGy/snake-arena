@@ -1,0 +1,5 @@
+/data/
+/apps/game-server/data/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/

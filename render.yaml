@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: snake-arena-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+
+  - type: web
+    name: snake-arena
+    runtime: static
+    rootDir: apps/web
+    buildCommand: >-
+      test -n "$SNAKE_API_HOST" &&
+      npm ci &&
+      VITE_API_URL="https://$SNAKE_API_HOST" VITE_WS_URL="wss://$SNAKE_API_HOST/ws" npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.0
+      - key: SNAKE_API_HOST
+        fromService:
+          name: snake-arena-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_HOSTNAME

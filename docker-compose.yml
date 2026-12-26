@@ -1,0 +1,46 @@
+services:
+  game-server:
+    build:
+      context: .
+      target: game-server
+    environment:
+      AI_SERVICE_URL: http://ai-service:8000
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - game-data:/app/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+
+  ai-service:
+    build:
+      context: .
+      target: ai-service
+    environment:
+      GAME_SERVER_WS_URL: ws://game-server:8080/ws
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      target: web
+    environment:
+      VITE_API_URL: http://127.0.0.1:8080
+      VITE_WS_URL: ws://127.0.0.1:8080/ws
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      game-server:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
+
+volumes:
+  game-data:
