@@ -74,7 +74,7 @@ Go owns movement, collision handling, the two-entry direction buffer, and boost.
 
 ### Render
 
-Create a Blueprint from this repository's `main` branch. The root `render.yaml` defines a free Docker web service that serves React, the Go API, and WebSockets on one origin, with Python running inside the same container. The static site redirects the original demo URL to the Docker service and carries over invite links.
+Create a Blueprint from this repository's `main` branch. The root `render.yaml` defines a free Docker web service that serves React, the Go API, and WebSockets on one origin, with Python running inside the same container. Share the static site's URL to show the startup preview while the Docker service wakes. The preview opens the game when the server responds and carries over invite links. Players can also open the game directly from the preview.
 
 The backend sleeps after 15 minutes without incoming traffic and can take about a minute to wake. The backend's filesystem is temporary, so replays and leaderboard entries can reset when the service sleeps, restarts, or redeploys. [Render Blueprints](https://render.com/docs/infrastructure-as-code) · [Render free instances](https://render.com/docs/free)
 

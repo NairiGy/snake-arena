@@ -2,17 +2,181 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f4f4f0">
     <title>Snake Arena</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --paper: #f4f4f0;
+        --ink: #18181b;
+        --green: #84cc16;
+        --blue: #2563eb;
+        --orange: #ea580c;
+        font-family: "JetBrains Mono", "Space Mono", ui-monospace, monospace;
+        color: var(--ink);
+        background: var(--paper);
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        min-height: 100vh;
+        min-height: 100svh;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background-image: radial-gradient(#18181b20 0.8px, transparent 0.8px);
+        background-size: 8px 8px;
+      }
+
+      .startup {
+        width: min(100%, 700px);
+        border: 2px solid var(--ink);
+        background: #fff;
+        box-shadow: 6px 6px 0 var(--ink);
+      }
+
+      .accent {
+        height: 8px;
+        border-bottom: 2px solid var(--ink);
+        background: var(--green);
+      }
+
+      .content {
+        display: grid;
+        grid-template-columns: minmax(0, 240px) minmax(0, 1fr);
+        align-items: center;
+        gap: 30px;
+        padding: 28px;
+      }
+
+      .board {
+        position: relative;
+        aspect-ratio: 1;
+        border: 2px solid var(--ink);
+        box-shadow: 4px 4px 0 var(--ink);
+        background-color: #fff;
+        background-image:
+          linear-gradient(to right, #e4e4e7 1px, transparent 1px),
+          linear-gradient(to bottom, #e4e4e7 1px, transparent 1px);
+        background-size: calc(100% / 12) calc(100% / 12);
+      }
+
+      .cell {
+        position: absolute;
+        left: calc(var(--x) * 100% / 12);
+        top: calc(var(--y) * 100% / 12);
+        width: calc(100% / 12);
+        height: calc(100% / 12);
+        border: 1px solid var(--ink);
+        background: var(--snake);
+      }
+
+      .blue { --snake: var(--blue); }
+      .orange { --snake: var(--orange); }
+      .food {
+        left: calc(var(--x) * 100% / 12 + 3px);
+        top: calc(var(--y) * 100% / 12 + 3px);
+        width: calc(100% / 12 - 6px);
+        height: calc(100% / 12 - 6px);
+        background: var(--green);
+      }
+
+      .head::after {
+        content: "";
+        position: absolute;
+        top: 24%;
+        left: 58%;
+        width: 22%;
+        height: 22%;
+        background: #fff;
+        box-shadow: 0 7px 0 #fff;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(2rem, 5vw, 3rem);
+        line-height: 1;
+        letter-spacing: -0.07em;
+        font-weight: 900;
+      }
+
+      .status {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 20px 0;
+        font-size: 0.9rem;
+        line-height: 1.5;
+        font-weight: 700;
+      }
+
+      .indicator {
+        flex: 0 0 10px;
+        height: 10px;
+        border: 1px solid var(--ink);
+        background: var(--orange);
+      }
+
+      #game-link {
+        display: inline-block;
+        padding: 10px 16px;
+        border: 2px solid var(--ink);
+        background: var(--green);
+        box-shadow: 3px 3px 0 var(--ink);
+        color: var(--ink);
+        text-decoration: none;
+        font-size: 0.9rem;
+        font-weight: 800;
+      }
+
+      #game-link:hover { background: #a3e635; }
+      #game-link:focus-visible { outline: 3px solid var(--blue); outline-offset: 4px; }
+      #game-link:active { box-shadow: 1px 1px 0 var(--ink); transform: translate(2px, 2px); }
+
+      @media (max-width: 560px) {
+        body { padding: 18px; }
+        .content { grid-template-columns: 1fr; gap: 22px; padding: 22px; }
+        .board { width: min(100%, 190px); justify-self: center; }
+      }
+    </style>
+    <script src="./startup.js" defer></script>
   </head>
   <body>
-    <p><a id="game-link" href="https://__SNAKE_HOST__/">Open Snake Arena</a></p>
-    <script>
-      const link = document.getElementById('game-link');
-      const destination = new URL(link.href);
-      destination.search = window.location.search;
-      destination.hash = window.location.hash;
-      link.href = destination.href;
-      window.location.replace(destination.href);
-    </script>
+    <main class="startup">
+      <div class="accent" aria-hidden="true"></div>
+      <div class="content">
+        <div class="board" aria-hidden="true">
+          <span class="cell blue" style="--x:1;--y:3"></span>
+          <span class="cell blue" style="--x:2;--y:3"></span>
+          <span class="cell blue" style="--x:3;--y:3"></span>
+          <span class="cell blue" style="--x:4;--y:3"></span>
+          <span class="cell blue" style="--x:5;--y:3"></span>
+          <span class="cell blue" style="--x:5;--y:2"></span>
+          <span class="cell blue" style="--x:5;--y:1"></span>
+          <span class="cell blue head" style="--x:6;--y:1"></span>
+          <span class="cell orange" style="--x:10;--y:5"></span>
+          <span class="cell orange" style="--x:10;--y:6"></span>
+          <span class="cell orange" style="--x:10;--y:7"></span>
+          <span class="cell orange" style="--x:10;--y:8"></span>
+          <span class="cell orange" style="--x:9;--y:8"></span>
+          <span class="cell orange" style="--x:8;--y:8"></span>
+          <span class="cell orange" style="--x:7;--y:8"></span>
+          <span class="cell orange head" style="--x:6;--y:8"></span>
+          <span class="cell food" style="--x:8;--y:3"></span>
+          <span class="cell food" style="--x:3;--y:7"></span>
+        </div>
+        <div>
+          <h1>Snake Arena</h1>
+          <p class="status">
+            <span class="indicator" aria-hidden="true"></span>
+            <span id="startup-status" role="status">Starting the game server…</span>
+          </p>
+          <a id="game-link" href="https://__SNAKE_HOST__/">Open game</a>
+        </div>
+      </div>
+    </main>
   </body>
 </html>

@@ -13,7 +13,8 @@ services:
     buildCommand: >-
       test -n "$SNAKE_HOST" &&
       mkdir -p dist &&
-      sed "s/__SNAKE_HOST__/$SNAKE_HOST/g" index.html > dist/index.html
+      sed "s/__SNAKE_HOST__/$SNAKE_HOST/g" index.html > dist/index.html &&
+      cp startup.js dist/startup.js
     staticPublishPath: ./dist
     envVars:
       - key: SNAKE_HOST
