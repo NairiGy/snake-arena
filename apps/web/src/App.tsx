@@ -36,7 +36,6 @@ function getInitialView(): View {
 
 export function App() {
   const { lang, setLang, t, ui } = useLanguage();
-  const [serverOnline, setServerOnline] = useState(false);
   const [view, setView] = useState<View>(getInitialView);
   const [infoPanel, setInfoPanel] = useState<InfoPanel | null>(null);
 
@@ -79,8 +78,7 @@ export function App() {
             </button>
             <button
               type="button"
-              className={`${infoButtonClass} disabled:opacity-50`}
-              disabled={!serverOnline}
+              className={infoButtonClass}
               onClick={() => setView({ name: 'REPLAYS', replayId: null })}
             >
               {t.replays}
@@ -106,7 +104,7 @@ export function App() {
                 </button>
               ))}
             </div>
-            <ServerStatusBadge onStatusChange={setServerOnline} />
+            <ServerStatusBadge />
           </div>
         </div>
       </header>
@@ -118,7 +116,6 @@ export function App() {
       <main>
         {view.name === 'LOBBY' && (
           <Lobby
-            serverOnline={serverOnline}
             onStartRoom={(roomId, mode, playerName = 'Player_1', controls) => {
               setView({ name: 'ARENA', roomId, mode, playerName, controls });
             }}

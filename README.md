@@ -62,7 +62,8 @@ Go owns movement, collision handling, the two-entry direction buffer, and boost.
 
 | Interface | Purpose |
 | --- | --- |
-| `GET /health` | Go readiness check used by the lobby and deployment |
+| `GET /api/health` | Go readiness check used by the lobby's status badge |
+| `GET /health` | Go readiness check used by deployment probes |
 | `POST /api/rooms?mode=...` | Create or match into a room |
 | `GET /api/replays` and `GET /api/replays/:id` | Browse replay summaries and retrieve frames and analytics |
 | `GET /api/leaderboard` | Read ranked match results |

@@ -20,11 +20,10 @@ export function launchDualPositionedWindows(roomId: string, lang: Lang, windows 
 }
 
 interface LobbyProps {
-  serverOnline: boolean;
   onStartRoom: (roomId: string, mode: GameMode, playerName?: string, controls?: ControlScheme) => void;
 }
 
-export function Lobby({ serverOnline, onStartRoom }: LobbyProps) {
+export function Lobby({ onStartRoom }: LobbyProps) {
   const { lang, t, ui } = useLanguage();
   const [loadingMode, setLoadingMode] = useState<GameMode | null>(null);
   const [joinCode, setJoinCode] = useState('');
@@ -99,7 +98,7 @@ export function Lobby({ serverOnline, onStartRoom }: LobbyProps) {
           </p>
           <button
             type="button"
-            disabled={!serverOnline || loadingMode !== null}
+            disabled={loadingMode !== null}
             onClick={launchSideBySideWindow}
             className="mt-2 w-full border-2 border-ink bg-boost px-3 py-2.5 font-mono text-xs font-bold shadow-hard disabled:opacity-50"
           >
@@ -112,7 +111,7 @@ export function Lobby({ serverOnline, onStartRoom }: LobbyProps) {
             <div className="mt-2 flex flex-wrap gap-2">
               <button
                 type="button"
-                disabled={!serverOnline || loadingMode !== null}
+                disabled={loadingMode !== null}
                 onClick={() => createRoom('pvp_invite')}
                 className="shrink-0 border-2 border-ink bg-white px-3 py-2 font-mono text-xs font-bold shadow-hard disabled:opacity-50"
               >
@@ -129,7 +128,7 @@ export function Lobby({ serverOnline, onStartRoom }: LobbyProps) {
                 />
                 <button
                   type="submit"
-                  disabled={!serverOnline || loadingMode !== null || !joinCode.trim()}
+                  disabled={loadingMode !== null || !joinCode.trim()}
                   className="border-2 border-ink bg-white px-2.5 py-2 font-mono text-xs font-bold disabled:opacity-50"
                 >
                   {t.joinBtn}
@@ -150,7 +149,7 @@ export function Lobby({ serverOnline, onStartRoom }: LobbyProps) {
             </div>
           </div>
           <button
-            disabled={!serverOnline || loadingMode !== null}
+            disabled={loadingMode !== null}
             onClick={() => createRoom('quick_match')}
             className="mt-6 w-full border-2 border-[#18181B] bg-[#18181B] px-4 py-3 font-mono text-sm font-bold text-white shadow-[4px_4px_0px_#84CC16] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-0 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -166,7 +165,7 @@ export function Lobby({ serverOnline, onStartRoom }: LobbyProps) {
             </p>
           </div>
           <button
-            disabled={!serverOnline || loadingMode !== null}
+            disabled={loadingMode !== null}
             onClick={() => createRoom('bot')}
             className="mt-6 w-full border-2 border-[#18181B] bg-[#EA580C] px-4 py-3 font-mono text-sm font-bold text-white shadow-[4px_4px_0px_#18181B] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-0 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -182,7 +181,7 @@ export function Lobby({ serverOnline, onStartRoom }: LobbyProps) {
             </p>
           </div>
           <button
-            disabled={!serverOnline || loadingMode !== null}
+            disabled={loadingMode !== null}
             onClick={() => createRoom('split_demo')}
             className="mt-6 w-full border-2 border-[#18181B] bg-[#2563EB] px-4 py-3 font-mono text-sm font-bold text-white shadow-[4px_4px_0px_#18181B] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-0 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50"
           >

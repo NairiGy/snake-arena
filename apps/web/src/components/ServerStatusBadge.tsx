@@ -2,46 +2,48 @@ import { useEffect, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { API_BASE } from '../serverUrls';
 
-interface Props {
-  onStatusChange?: (online: boolean) => void;
-}
-
-export function ServerStatusBadge({ onStatusChange }: Props) {
+export function ServerStatusBadge() {
   const { t } = useLanguage();
-  const [status, setStatus] = useState<'WAKING' | 'ONLINE'>('WAKING');
+  const [status, setStatus] = useState<'CHECKING' | 'ONLINE' | 'UNAVAILABLE'>('CHECKING');
   const [rtt, setRtt] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
+    let controller: AbortController | undefined;
 
     const checkHealth = async () => {
       const start = Date.now();
+      controller = new AbortController();
+      const timeout = setTimeout(() => controller?.abort(), 10000);
       try {
-        const res = await fetch(`${API_BASE}/health`);
-        if (res.ok && active) {
+        const res = await fetch(`${API_BASE}/api/health`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error('Health check failed');
+        if (active) {
           setRtt(Math.max(1, Date.now() - start));
           setStatus('ONLINE');
-          onStatusChange?.(true);
-          timer = setTimeout(checkHealth, 15000);
-          return;
         }
       } catch {
-        // Render container still spinning up
-      }
-      if (active) {
-        setStatus('WAKING');
-        onStatusChange?.(false);
-        timer = setTimeout(checkHealth, 2500);
+        if (active) {
+          setRtt(null);
+          setStatus('UNAVAILABLE');
+        }
+      } finally {
+        clearTimeout(timeout);
+        if (active) timer = setTimeout(checkHealth, 15000);
       }
     };
 
-    checkHealth();
+    void checkHealth();
     return () => {
       active = false;
       clearTimeout(timer);
+      controller?.abort();
     };
-  }, [onStatusChange]);
+  }, []);
 
   const isOnline = status === 'ONLINE';
 
@@ -57,7 +59,7 @@ export function ServerStatusBadge({ onStatusChange }: Props) {
         }`}
       />
       <span>
-        {isOnline && rtt !== null ? t.serverOnline(rtt) : t.serverWaking}
+        {isOnline && rtt !== null ? t.serverOnline(rtt) : status === 'CHECKING' ? t.serverChecking : t.serverUnavailable}
       </span>
     </div>
   );

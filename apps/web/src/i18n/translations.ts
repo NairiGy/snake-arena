@@ -7,7 +7,8 @@ export const translations = {
     about: 'ABOUT',
     architecture: 'ARCHITECTURE',
     serverOnline: (ms: number) => `SERVER: ONLINE (${ms}MS)`,
-    serverWaking: 'SERVER: WAKING UP (~30S)...',
+    serverChecking: 'SERVER: CHECKING',
+    serverUnavailable: 'SERVER: STATUS UNAVAILABLE',
     mobileNotice: 'BEST EXPERIENCED ON DESKTOP WITH KEYBOARD (WASD / ARROWS)',
 
     // Lobby Cards
@@ -119,7 +120,8 @@ export const translations = {
     about: 'О ПРОЕКТЕ',
     architecture: 'АРХИТЕКТУРА',
     serverOnline: (ms: number) => `СЕРВЕР: ОНЛАЙН (${ms}МС)`,
-    serverWaking: 'СЕРВЕР: ПРОСЫПАЕТСЯ (~30С)...',
+    serverChecking: 'СЕРВЕР: ПРОВЕРКА',
+    serverUnavailable: 'СЕРВЕР: СТАТУС НЕДОСТУПЕН',
     mobileNotice: 'ДЛЯ ИГРЫ НУЖЕН ПК С КЛАВИАТУРОЙ (WASD / СТРЕЛКИ)',
 
     // Lobby Cards

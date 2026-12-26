@@ -355,9 +355,11 @@ func withCORS(h http.HandlerFunc) http.HandlerFunc {
 func main() {
 	srv := NewServer()
 
-	http.HandleFunc("/health", withCORS(func(w http.ResponseWriter, r *http.Request) {
+	health := withCORS(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "ok", "ts": time.Now().UnixMilli()})
-	}))
+	})
+	http.HandleFunc("/health", health)
+	http.HandleFunc("/api/health", health)
 
 	http.HandleFunc("/api/rooms/spawn-bot", withCORS(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
