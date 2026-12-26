@@ -29,11 +29,15 @@ COPY apps/web/ ./
 EXPOSE 5173
 CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--strictPort"]
 
+FROM web AS web-build
+RUN VITE_SAME_ORIGIN=true npm run build
+
 FROM ai-service AS render
 WORKDIR /app
 COPY --from=game-build /out/game-server /app/game-server
+COPY --from=web-build /app/web/dist /app/web
 COPY --chmod=755 entrypoint.sh /app/entrypoint.sh
-ENV PORT=10000 DATA_DIR=/app/data
+ENV PORT=10000 DATA_DIR=/app/data WEB_DIR=/app/web
 EXPOSE 10000
 ENTRYPOINT ["/app/entrypoint.sh"]
 CMD []

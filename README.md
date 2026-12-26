@@ -71,19 +71,19 @@ Go owns movement, collision handling, the two-entry direction buffer, and boost.
 
 ## Deploy
 
-### Both services on Render
+### Render
 
-Create a Blueprint from this repository's `main` branch. The root `render.yaml` defines a free Docker web service for Go and Python and a static site for React. The static build uses the API service's public hostname. Once both services are live, open the static site's URL.
+Create a Blueprint from this repository's `main` branch. The root `render.yaml` defines a free Docker web service that serves React, the Go API, and WebSockets on one origin, with Python running inside the same container. The static site redirects the original demo URL to the Docker service and carries over invite links.
 
 The backend sleeps after 15 minutes without incoming traffic and can take about a minute to wake. The backend's filesystem is temporary, so replays and leaderboard entries can reset when the service sleeps, restarts, or redeploys. [Render Blueprints](https://render.com/docs/infrastructure-as-code) · [Render free instances](https://render.com/docs/free)
 
-### Backend on Render
+### Docker web service
 
 Create a **Web Service** using the **Docker** runtime and the repository root as the build context. Use the root `Dockerfile`, set the health check path to `/health`, and select **Free** for a demo. The default image listens on Render's `PORT` or 10000 and binds Python only to the container's loopback interface.
 
 Render's Free instance can take time to wake and uses an ephemeral filesystem. Replays and leaderboard entries on that instance can disappear on a restart, redeploy, or spin-down. [Render Free instance limits](https://render.com/docs/free) · [Render web services](https://render.com/docs/web-services)
 
-To try the same backend image locally with its public port mapped to 8080:
+To open the same full demo image locally at `http://127.0.0.1:8080`:
 
 ```sh
 docker build -t snake-arena-backend .

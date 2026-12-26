@@ -3,8 +3,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 import type { Lang } from '../i18n/translations';
 import { getPlayerWindowUrl, openPlayerWindow } from '../invite';
 import type { ControlScheme, GameMode } from '../types/game';
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8080';
+import { API_BASE } from '../serverUrls';
 
 function reserveSideBySideWindows() {
   return [openPlayerWindow('left'), openPlayerWindow('right')] as const;

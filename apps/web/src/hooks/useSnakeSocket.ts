@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Direction, GameOverMsg, PacketLog, StateTickMsg } from '../types/game';
-
-const WS_BASE = import.meta.env.VITE_WS_URL || 'ws://127.0.0.1:8080/ws';
+import { WS_BASE } from '../serverUrls';
 
 interface UseSnakeSocketOptions {
   roomId: string;

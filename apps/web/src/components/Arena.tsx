@@ -8,8 +8,7 @@ import { QUICK_MATCH_SECONDS, type ControlScheme, type Direction, type GameMode,
 import { GameCanvas } from './GameCanvas';
 import { Modal } from './Modal';
 import { getSnakeColors } from './snakeColor';
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8080';
+import { API_BASE } from '../serverUrls';
 
 interface ArenaProps {
   roomId: string;

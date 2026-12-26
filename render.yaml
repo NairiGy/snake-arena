@@ -9,16 +9,14 @@ services:
   - type: web
     name: snake-arena
     runtime: static
-    rootDir: apps/web
+    rootDir: deploy/redirect
     buildCommand: >-
-      test -n "$SNAKE_API_HOST" &&
-      npm ci &&
-      VITE_API_URL="https://$SNAKE_API_HOST" VITE_WS_URL="wss://$SNAKE_API_HOST/ws" npm run build
+      test -n "$SNAKE_HOST" &&
+      mkdir -p dist &&
+      sed "s/__SNAKE_HOST__/$SNAKE_HOST/g" index.html > dist/index.html
     staticPublishPath: ./dist
     envVars:
-      - key: NODE_VERSION
-        value: 22.22.0
-      - key: SNAKE_API_HOST
+      - key: SNAKE_HOST
         fromService:
           name: snake-arena-api
           type: web

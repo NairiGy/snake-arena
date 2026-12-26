@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8080';
+import { API_BASE } from '../serverUrls';
 
 interface Props {
   onStatusChange?: (online: boolean) => void;

@@ -457,6 +457,10 @@ func main() {
 
 	http.HandleFunc("/ws", srv.handleWS)
 
+	if webDir := os.Getenv("WEB_DIR"); webDir != "" {
+		http.Handle("/", http.FileServer(http.Dir(webDir)))
+	}
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"

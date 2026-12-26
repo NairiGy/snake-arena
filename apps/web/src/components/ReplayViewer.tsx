@@ -3,8 +3,7 @@ import { StateTickMsg } from '../types/game';
 import { useResponsiveCanvasSize } from '../hooks/useResponsiveCanvasSize';
 import { useLanguage } from '../i18n/LanguageContext';
 import { GameCanvas } from './GameCanvas';
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8080';
+import { API_BASE } from '../serverUrls';
 
 interface ReplayViewerProps {
   initialReplayId?: string | null;
