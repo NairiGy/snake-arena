@@ -8,15 +8,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
           go-version-file: apps/game-server/go.mod
           cache-dependency-path: apps/game-server/go.sum
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
           cache: npm
@@ -47,7 +47,7 @@ jobs:
         run: |
           docker build --target render -t snake-arena:ci .
           docker run -d --name arena -p 127.0.0.1:8080:10000 snake-arena:ci
-          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/api/health
+          curl --retry 20 --retry-all-errors --max-time 3 --retry-delay 1 -fsS http://127.0.0.1:8080/api/health
           npm --prefix apps/web run test:e2e
       - name: Print server logs on failure
         if: failure()
