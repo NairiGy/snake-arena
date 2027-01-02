@@ -9,13 +9,8 @@ services:
   - type: web
     name: snake-arena
     runtime: static
-    rootDir: deploy/redirect
-    buildCommand: >-
-      test -n "$SNAKE_HOST" &&
-      mkdir -p dist &&
-      sed "s/__SNAKE_HOST__/$SNAKE_HOST/g" index.html > dist/index.html &&
-      cp startup.js dist/startup.js
-    staticPublishPath: ./dist
+    buildCommand: sh deploy/redirect/build.sh
+    staticPublishPath: ./deploy/redirect/dist
     envVars:
       - key: SNAKE_HOST
         fromService:

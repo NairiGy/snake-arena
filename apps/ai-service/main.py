@@ -2,7 +2,8 @@ import asyncio
 import json
 import os
 from collections import deque
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Literal, Optional, Set, Tuple
+from urllib.parse import urlencode
 
 import numpy as np
 import websockets
@@ -39,6 +40,8 @@ OPPOSITES: Dict[str, str] = {
 
 class SpawnBotRequest(BaseModel):
     roomId: str
+    token: str = ""
+    difficulty: Literal["easy", "normal", "hard"] = "normal"
     botName: Optional[str] = "PyBot_BFS"
 
 
@@ -60,7 +63,7 @@ def bfs_reachable_count(start: Tuple[int, int], blocked: Set[Tuple[int, int]], l
     return len(visited)
 
 
-def choose_best_move(state: Dict[str, Any], my_id: str) -> Tuple[str, bool]:
+def choose_best_move(state: Dict[str, Any], my_id: str, difficulty: str = "normal") -> Tuple[str, bool]:
     snakes_list: List[Dict[str, Any]] = state.get("snakes", [])
     me = next((s for s in snakes_list if s.get("id") == my_id), None)
     if not me or not me.get("alive"):
@@ -81,6 +84,9 @@ def choose_best_move(state: Dict[str, Any], my_id: str) -> Tuple[str, bool]:
         segs = s.get("body", [])
         for seg in segs[:-1]:
             blocked.add((seg["x"], seg["y"]))
+
+    if difficulty == "easy" and state.get("tick", 0) % 4:
+        return current_dir, False
 
     best_dir = current_dir
     best_score = -1e9
@@ -112,13 +118,20 @@ def choose_best_move(state: Dict[str, Any], my_id: str) -> Tuple[str, bool]:
         if score > best_score:
             best_score = score
             best_dir = direction
-            best_boost = open_space > 120 and min_food_dist <= 5 and len(body) > 5
+            best_boost = (
+                difficulty == "hard"
+                and open_space > 120
+                and min_food_dist <= 5
+                and len(body) > 5
+                and ((nx + dx) % GRID_SIZE, (ny + dy) % GRID_SIZE) not in blocked
+            )
 
     return best_dir, best_boost
 
 
-async def run_bot_client(room_id: str, bot_name: str) -> None:
-    uri = f"{GAME_SERVER_WS_URL}?roomId={room_id}&name={bot_name}&isBot=true"
+async def run_bot_client(room_id: str, bot_name: str, token: str, difficulty: str) -> None:
+    query = urlencode(dict(roomId=room_id, name=bot_name, isBot="true", token=token))
+    uri = f"{GAME_SERVER_WS_URL}?{query}"
     my_id: Optional[str] = None
     seq = 0
 
@@ -139,7 +152,7 @@ async def run_bot_client(room_id: str, bot_name: str) -> None:
                                 break
 
                     if status == "PLAYING" and my_id:
-                        direction, boost = choose_best_move(data, my_id)
+                        direction, boost = choose_best_move(data, my_id, difficulty)
                         seq += 1
                         await ws.send(
                             json.dumps(
@@ -162,7 +175,7 @@ async def health() -> Dict[str, str]:
 
 @app.post("/spawn-bot")
 async def spawn_bot(req: SpawnBotRequest) -> Dict[str, str]:
-    asyncio.create_task(run_bot_client(req.roomId, req.botName or "PyBot_BFS"))
+    asyncio.create_task(run_bot_client(req.roomId, req.botName or "PyBot_BFS", req.token, req.difficulty))
     return {"status": "spawned", "roomId": req.roomId}
 
 

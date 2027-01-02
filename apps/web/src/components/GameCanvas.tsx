@@ -147,7 +147,7 @@ export function GameCanvas({
 
   return (
     <div className="relative max-w-full bg-white outline-2 outline-ink shadow-hard" style={{ width: size }}>
-      <canvas ref={canvasRef} width={size} height={size} className="block aspect-square h-auto w-full" />
+      <canvas aria-label={t.boardLabel} ref={canvasRef} width={size} height={size} className="block aspect-square h-auto w-full" />
       {current?.status === 'WAITING' && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center px-4">
           <div className="w-full border-2 border-ink bg-paper/95 px-2 py-4 text-center font-mono text-sm font-bold text-ink shadow-hard sm:text-base">

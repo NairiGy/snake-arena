@@ -127,8 +127,8 @@ func TestReadyCheckWaitsForBothPlayers(t *testing.T) {
 	r.SetReady("p2")
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.Status != "PLAYING" {
-		t.Fatalf("expected PLAYING after both players were ready, got %s", r.Status)
+	if r.Status != "COUNTDOWN" || r.CountdownSecs != 3 {
+		t.Fatalf("expected COUNTDOWN after both players were ready, got %s", r.Status)
 	}
 }
 
@@ -144,5 +144,30 @@ func TestTimeUpSelectsHighestScore(t *testing.T) {
 	r.stepLocked()
 	if r.Tick != 600 || r.Status != "GAME_OVER" || r.Reason != "TIME_UP" || r.WinnerID == nil || *r.WinnerID != "p2" {
 		t.Fatalf("expected Bob to win at tick 600, got status=%s reason=%s winner=%v", r.Status, r.Reason, r.WinnerID)
+	}
+}
+
+func TestFoodDensity(t *testing.T) {
+	r := NewRoom("food", nil)
+	r.AddPlayer("a", "A", false)
+	r.Status = "PLAYING"
+	r.Food = []Point{{9, 20}, {10, 20}, {11, 20}, {12, 20}, {13, 20}, {14, 20}, {15, 20}}
+	r.stepLocked()
+	if len(r.Food) != 6 {
+		t.Fatalf("surplus replenished: %d", len(r.Food))
+	}
+	r.stepLocked()
+	if len(r.Food) != 6 {
+		t.Fatal("base supply lost")
+	}
+	r.Food = nil
+	for i := range 12 {
+		r.Food = append(r.Food, Point{i, 0})
+	}
+	r.SnakesMap["a"].boostTick = 1
+	r.QueueInput("a", DirRight, true)
+	r.stepLocked()
+	if len(r.Food) != 12 {
+		t.Fatal("tail exceeded cap")
 	}
 }

@@ -35,9 +35,9 @@ export function ArchitectureModal({ open, onClose }: ArchitectureModalProps) {
         event.preventDefault();
         dismiss();
       }}
-      className="fixed inset-0 z-50 m-0 h-dvh max-h-none w-screen max-w-none items-center justify-center bg-[#18181B]/50 p-4 text-ink open:flex backdrop:bg-transparent"
+      className="fixed inset-0 z-50 m-0 h-dvh max-h-none w-screen max-w-none items-center justify-center bg-[#18181B]/50 p-3 text-ink open:flex backdrop:bg-transparent sm:p-4"
     >
-      <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto border-4 border-[#18181B] bg-[#F4F4F0] p-6 shadow-[8px_8px_0px_#18181B]">
+      <div className="max-h-[90dvh] w-full max-w-4xl overflow-y-auto border-4 border-[#18181B] bg-[#F4F4F0] p-4 shadow-[8px_8px_0px_#18181B] sm:p-6">
         {/* Header */}
         <div className="mb-6 flex items-center justify-between border-b-2 border-[#18181B] pb-3">
           <div>

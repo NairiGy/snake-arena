@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math/rand"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -52,16 +53,18 @@ type InputRecord struct {
 }
 
 type TickFrame struct {
+	Events []string `json:"events"`
 	Tick   int      `json:"tick"`
 	Snakes []*Snake `json:"snakes"`
 	Food   []Point  `json:"food"`
 }
 
 type StateTickMsg struct {
+	CountdownSecs int      `json:"countdownSecs,omitempty"`
 	Type          string   `json:"type"`
 	Tick          int      `json:"tick"`
 	RemainingSecs int      `json:"remainingSecs"`
-	Status        string   `json:"status"` // WAITING | READY_CHECK | PLAYING | GAME_OVER
+	Status        string   `json:"status"` // WAITING | READY_CHECK | COUNTDOWN | PLAYING | GAME_OVER
 	Snakes        []*Snake `json:"snakes"`
 	Food          []Point  `json:"food"`
 	Events        []string `json:"events"`
@@ -76,23 +79,31 @@ type GameOverMsg struct {
 }
 
 type Room struct {
-	ID           string
-	mu           sync.Mutex
-	Tick         int
-	Status       string
-	SnakesMap    map[string]*Snake
-	Food         []Point
-	Events       []string
-	WinnerID     *string
-	Reason       string
-	ReplayID     string
-	InputHistory []InputRecord
-	Frames       []TickFrame
-	Clients      map[string]*Client
-	rng          *rand.Rand
-	stopCh       chan struct{}
-	stopOnce     sync.Once
-	onGameOver   func(room *Room)
+	CountdownSecs       int
+	countdownGeneration int
+	quick               bool
+	fallback            *time.Timer
+	botRequested        bool
+	botToken            string
+	difficulty          string
+	expires             *time.Timer
+	ID                  string
+	mu                  sync.Mutex
+	Tick                int
+	Status              string
+	SnakesMap           map[string]*Snake
+	Food                []Point
+	Events              []string
+	WinnerID            *string
+	Reason              string
+	ReplayID            string
+	InputHistory        []InputRecord
+	Frames              []TickFrame
+	Clients             map[string]*Client
+	rng                 *rand.Rand
+	stopCh              chan struct{}
+	stopOnce            sync.Once
+	onGameOver          func(room *Room)
 }
 
 func NewRoom(id string, onGameOver func(room *Room)) *Room {
@@ -140,13 +151,21 @@ func (r *Room) AddPlayer(id, name string, isBot bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if _, exists := r.SnakesMap[id]; exists {
+	r.addPlayerLocked(id, name, isBot)
+}
+
+func (r *Room) addPlayerLocked(id, name string, isBot bool) {
+	if _, exists := r.SnakesMap[id]; exists || len(r.SnakesMap) >= 2 || r.Status != "WAITING" {
 		return
 	}
 
 	var startBody []Point
 	var startDir Direction
-	if len(r.SnakesMap) == 0 {
+	leftFree := true
+	for _, other := range r.SnakesMap {
+		leftFree = other.Body[0].X != 8
+	}
+	if leftFree {
 		startBody = []Point{{X: 8, Y: 20}, {X: 7, Y: 20}, {X: 6, Y: 20}}
 		startDir = DirRight
 	} else {
@@ -190,8 +209,10 @@ func (r *Room) SetReady(playerID string) {
 	}
 
 	if allReady {
-		r.Status = "PLAYING"
-		go r.runLoop()
+		r.Status = "COUNTDOWN"
+		r.CountdownSecs = 3
+		r.countdownGeneration++
+		go r.startCountdown(r.countdownGeneration)
 	}
 	r.broadcastStateLocked()
 }
@@ -205,6 +226,9 @@ func (r *Room) QueueInput(playerID string, dir Direction, boost bool) {
 		return
 	}
 
+	if dir != "" && dir != DirLeft && dir != DirRight && dir != DirUp && dir != DirDown {
+		return
+	}
 	snake.Boosting = boost
 	if dir != "" && len(snake.InputQueue) < 2 {
 		lastDir := snake.Dir
@@ -234,6 +258,34 @@ func isOpposite(a, b Direction) bool {
 		(a == DirDown && b == DirUp) ||
 		(a == DirLeft && b == DirRight) ||
 		(a == DirRight && b == DirLeft)
+}
+
+func (r *Room) startCountdown(generation int) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-r.stopCh:
+			return
+		case <-ticker.C:
+			r.mu.Lock()
+			if r.Status != "COUNTDOWN" || generation != r.countdownGeneration {
+				r.mu.Unlock()
+				return
+			}
+			r.CountdownSecs--
+			start := r.CountdownSecs == 0
+			if start {
+				r.Status = "PLAYING"
+			}
+			r.broadcastStateLocked()
+			r.mu.Unlock()
+			if start {
+				r.runLoop()
+				return
+			}
+		}
+	}
 }
 
 func (r *Room) runLoop() {
@@ -307,13 +359,17 @@ func (r *Room) stepLocked() {
 			if r.consumeFoodLocked(next) {
 				s.Score += 10
 				r.Events = append(r.Events, s.ID+"_EAT")
-				r.spawnFoodLocked()
+				if len(r.Food) < 6 {
+					r.spawnFoodLocked()
+				}
 			} else {
 				s.Body = s.Body[:len(s.Body)-1]
 				if steps == 2 && step == 1 && s.boostTick%2 == 0 && len(s.Body) > 3 {
 					dropped := s.Body[len(s.Body)-1]
 					s.Body = s.Body[:len(s.Body)-1]
-					r.Food = append(r.Food, dropped)
+					if len(r.Food) < 12 && !slices.Contains(r.Food, dropped) {
+						r.Food = append(r.Food, dropped)
+					}
 				}
 			}
 		}
@@ -371,6 +427,7 @@ func (r *Room) stepLocked() {
 		Tick:   r.Tick,
 		Snakes: r.orderedSnakesLocked(),
 		Food:   foodCopy,
+		Events: r.Events,
 	})
 
 	// 3. End match at 60 seconds (600 ticks)
@@ -426,7 +483,7 @@ func (r *Room) consumeFoodLocked(p Point) bool {
 func (r *Room) spawnFoodLocked() {
 	for tries := 0; tries < 50; tries++ {
 		cand := Point{X: r.rng.Intn(GridSize), Y: r.rng.Intn(GridSize)}
-		occupied := false
+		occupied := slices.Contains(r.Food, cand) || (cand.Y == 20 && (cand.X >= 6 && cand.X <= 8 || cand.X >= 31 && cand.X <= 33))
 		for _, s := range r.SnakesMap {
 			for _, seg := range s.Body {
 				if seg == cand {

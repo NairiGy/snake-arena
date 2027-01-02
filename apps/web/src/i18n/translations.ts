@@ -3,6 +3,7 @@ export type Lang = 'en' | 'ru';
 export const translations = {
   en: {
     // Header & Status
+    boardLabel: 'Snake Arena game board',
     replays: 'REPLAYS',
     about: 'ABOUT',
     architecture: 'ARCHITECTURE',
@@ -93,11 +94,11 @@ export const translations = {
     aboutBadge: 'PROJECT OVERVIEW',
     aboutTitle: 'ABOUT THIS DEMO',
     aboutPitch:
-      'An authoritative multiplayer grid battle built to showcase polyglot microservice orchestration: a deterministic 10Hz Go WebSocket server, an autonomous Python FastAPI/NumPy AI service, and a 60 FPS React Canvas frontend.',
+      'Go runs the game at 10 Hz. React draws the board, and Python controls the bot and analyzes each completed match.',
     howToTestTitle: '3 WAYS TO TEST',
-    testWay1: 'Dual Tiled Windows: Auto-opens two synced windows side-by-side.',
-    testWay2: 'Quick Match / AI Bot: 20s human queue with automatic Python BFS bot fallback.',
-    testWay3: '1-Screen Sandbox: Inject 0–300ms artificial lag per socket to verify server authority.',
+    testWay1: 'Play a 60-second match against the Python bot.',
+    testWay2: 'Open the sample replay and compare player heatmaps.',
+    testWay3: 'Try the network sandbox and add up to 500 ms of delay per client.',
     closeBtn: 'CLOSE',
 
     // Architecture Modal
@@ -105,17 +106,18 @@ export const translations = {
     archTitle: 'SYSTEM ARCHITECTURE',
     whyGoTitle: 'WHY GO FOR THE GAME SERVER?',
     whyGoText:
-      'Isolates each room in its own goroutine with a deterministic 100ms ticker and a 2-slot FIFO input buffer—eliminating race conditions and keeping WebSocket broadcast jitter under 2ms.',
-    whyPyTitle: 'WHY PYTHON FOR AI & STATS?',
+      'Each room runs its own game loop. Go queues up to two turns per player and sends a state snapshot every 100 ms.',
+    whyPyTitle: 'WHY PYTHON FOR THE BOT AND ANALYTICS?',
     whyPyText:
       'Connects over the exact same WebSocket contract as a human client, using BFS Flood Fill to avoid self-trapping dead ends and NumPy to compute 40×40 spatial movement heatmaps post-match.',
     whyDualTitle: 'WHY DUAL-SOCKET & LAG SLIDER?',
     whyDualText:
-      'Running two independent sockets with injectable latency (0–300ms) visually proves that hit detection, stun penalties, and scoring are resolved strictly on the server.',
+      'Change one client’s delay to compare the two views of the same match. The server decides collisions, stun penalties and scores.',
   },
 
   ru: {
     // Header & Status
+    boardLabel: 'Игровое поле Snake Arena',
     replays: 'РЕПЛЕИ',
     about: 'О ПРОЕКТЕ',
     architecture: 'АРХИТЕКТУРА',
@@ -206,11 +208,11 @@ export const translations = {
     aboutBadge: 'О ДЕМО-ПРОЕКТЕ',
     aboutTitle: 'КАК ЭТО УСТРОЕНО',
     aboutPitch:
-      'Мультиплеерная арена с авторитарным сервером для демонстрации полиглот-архитектуры: игровой цикл 10Hz на Go (WebSockets), автономный ИИ-бот и аналитика на Python (FastAPI + NumPy) и клиент 60 FPS на React Canvas.',
+      'Go обновляет игру 10 раз в секунду. React рисует поле. Python управляет ботом и анализирует завершённые матчи.',
     howToTestTitle: '3 СПОСОБА ПРОТЕСТИРОВАТЬ',
-    testWay1: 'Два окна рядом: автоматически открывает два синхронизированных окна слева и справа.',
-    testWay2: 'Быстрый матч / AI-бот: поиск соперника 20с с авто-подключением бота на Python.',
-    testWay3: 'Песочница на 1 экране: ползунок задержки (0–300мс) для проверки серверной валидации.',
+    testWay1: 'Сыграйте 60-секундный матч против бота.',
+    testWay2: 'Откройте пример матча и сравните тепловые карты игроков.',
+    testWay3: 'В сетевой песочнице можно добавить до 500 мс задержки каждому клиенту.',
     closeBtn: 'ЗАКРЫТЬ',
 
     // Architecture Modal
@@ -218,12 +220,12 @@ export const translations = {
     archTitle: 'АРХИТЕКТУРА СИСТЕМЫ',
     whyGoTitle: 'ПОЧЕМУ GO ДЛЯ ИГРОВОГО СЕРВЕРА?',
     whyGoText:
-      'Каждая комната работает в изолированной горутине с тикером 100мс и FIFO-буфером ввода на 2 команды — это исключает гонки данных и держит джиттер рассылки ниже 2мс.',
-    whyPyTitle: 'ПОЧЕМУ PYTHON ДЛЯ ИИ И АНАЛИТИКИ?',
+      'Для каждой комнаты Go запускает игровой цикл. Сервер хранит до двух поворотов на игрока и отправляет состояние каждые 100 мс.',
+    whyPyTitle: 'ЗАЧЕМ PYTHON ДЛЯ БОТА И АНАЛИТИКИ?',
     whyPyText:
       'Бот подключается по тому же WebSocket-протоколу, что и человек, использует алгоритм BFS Flood Fill для обхода тупиков и NumPy для расчета тепловой карты 40×40 после матча.',
     whyDualTitle: 'ЗАЧЕМ 2 СОКЕТА И СИМУЛЯТОР ЛАГА?',
     whyDualText:
-      'Два независимых WebSocket-клиента с настраиваемой задержкой (0–300мс) наглядно доказывают, что коллизии, оглушения и очки рассчитываются строго на сервере.',
+      'Меняйте задержку одного клиента и сравнивайте два вида одного матча. Сервер определяет столкновения, оглушения и очки.',
   },
 } as const;

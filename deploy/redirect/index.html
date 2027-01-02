@@ -64,6 +64,33 @@
         background-size: calc(100% / 12) calc(100% / 12);
       }
 
+      .board canvas {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .board.has-preview .cell { display: none; }
+
+      .preview-controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 12px;
+        font-size: 0.75rem;
+      }
+
+      .preview-controls[hidden], canvas[hidden] { display: none; }
+      .preview-controls input { min-width: 0; width: 100%; accent-color: var(--ink); }
+      .preview-controls button {
+        border: 2px solid var(--ink);
+        background: white;
+        color: var(--ink);
+        padding: 5px 8px;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
       .cell {
         position: absolute;
         left: calc(var(--x) * 100% / 12);
@@ -148,7 +175,9 @@
     <main class="startup">
       <div class="accent" aria-hidden="true"></div>
       <div class="content">
+        <div>
         <div class="board" aria-hidden="true">
+          <canvas id="preview-canvas" width="320" height="320" hidden></canvas>
           <span class="cell blue" style="--x:1;--y:3"></span>
           <span class="cell blue" style="--x:2;--y:3"></span>
           <span class="cell blue" style="--x:3;--y:3"></span>
@@ -167,6 +196,11 @@
           <span class="cell orange head" style="--x:6;--y:8"></span>
           <span class="cell food" style="--x:8;--y:3"></span>
           <span class="cell food" style="--x:3;--y:7"></span>
+        </div>
+        <div class="preview-controls" id="preview-controls" hidden>
+          <button type="button" id="preview-toggle">Pause</button>
+          <input type="range" id="preview-position" min="0" max="0" value="0" aria-label="Preview position">
+        </div>
         </div>
         <div>
           <h1>Snake Arena</h1>

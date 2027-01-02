@@ -1,0 +1,54 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/game-server/go.mod
+          cache-dependency-path: apps/game-server/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Check server and run race detector
+        working-directory: apps/game-server
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race -count=1 ./...
+      - name: Test bot and analytics
+        run: |
+          python -m pip install -r apps/ai-service/requirements.txt pytest
+          python -m pytest -q apps/ai-service
+      - name: Check client and replay analysis
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm run build
+          node --experimental-strip-types --test tests/replay.test.mjs
+          npx playwright install --with-deps chromium
+      - name: Build startup preview
+        run: |
+          SNAKE_HOST=localhost sh deploy/redirect/build.sh
+          test -s deploy/redirect/dist/sample.json
+          node --check deploy/redirect/dist/startup.js
+      - name: Test release image
+        run: |
+          docker build --target render -t snake-arena:ci .
+          docker run -d --name arena -p 127.0.0.1:8080:10000 snake-arena:ci
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/api/health
+          npm --prefix apps/web run test:e2e
+      - name: Print server logs on failure
+        if: failure()
+        run: docker logs arena || true

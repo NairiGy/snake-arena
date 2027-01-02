@@ -56,3 +56,11 @@ def test_heatmap_uses_match_frames(snakes):
     assert result["heatmap"][10][10] == 1
     assert result["aggression"] == {"p1": 0.5}
     assert result["totalInputs"] == 2
+
+
+def test_difficulty_changes_reaction_and_boost(snakes):
+    state = {"tick": 1, "snakes": snakes, "food": [{"x": 10, "y": 9}]}
+    snakes[0]["body"].extend({"x": x, "y": 10} for x in (7, 6, 5))
+    assert choose_best_move(state, "p1", "easy") == ("RIGHT", False)
+    assert choose_best_move(state, "p1", "normal") == ("UP", False)
+    assert choose_best_move(state, "p1", "hard") == ("UP", True)

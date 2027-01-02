@@ -9,6 +9,8 @@ import { GameCanvas } from './GameCanvas';
 import { Modal } from './Modal';
 import { getSnakeColors } from './snakeColor';
 import { API_BASE } from '../serverUrls';
+import { NetworkControls } from './NetworkControls';
+import { arenaText, describePacket } from './arenaText';
 
 interface ArenaProps {
   roomId: string;
@@ -18,6 +20,7 @@ interface ArenaProps {
   windowSide?: PlayerWindowSide;
   onExit: () => void;
   onOpenReplay: (replayId: string) => void;
+  onRematch: () => Promise<boolean>;
 }
 
 const packetFilters = ['ALL', 'SERVER', 'INPUT'] as const;
@@ -45,8 +48,9 @@ function ControlKeys({ scheme, boostKey, boostLabel }: { scheme: ControlScheme; 
   );
 }
 
-export function Arena({ roomId, mode, playerName, initialControlScheme, windowSide, onExit, onOpenReplay }: ArenaProps) {
+export function Arena({ roomId, mode, playerName, initialControlScheme, windowSide, onExit, onOpenReplay, onRematch }: ArenaProps) {
   const { lang, t, ui } = useLanguage();
+  const text = arenaText[lang];
   const isSplit = mode === 'split_demo';
   const canvasSize = useResponsiveCanvasSize(isSplit);
   const isPrivateInvite = mode === 'pvp_invite';
@@ -68,6 +72,11 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
   const controlLabel = singleControlScheme === 'WASD' ? ui.wasdShift : ui.arrowsSpace;
   const [packets, setPackets] = useState<PacketLog[]>([]);
   const [packetFilter, setPacketFilter] = useState<PacketFilter>('ALL');
+  const [streamPaused, setStreamPaused] = useState(false);
+  const [rematchPending, setRematchPending] = useState(false);
+  const [rematchError, setRematchError] = useState(false);
+  const pausedRef = useRef(streamPaused);
+  pausedRef.current = streamPaused;
   const [inviteCopyStatus, setInviteCopyStatus] = useState<'copied' | 'manual' | null>(null);
   const [popupBlocked, setPopupBlocked] = useState(false);
   const [readySent, setReadySent] = useState(false);
@@ -79,6 +88,7 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
   const switchKeys = () => setSingleControlScheme((scheme) => scheme === 'WASD' ? 'ARROWS' : 'WASD');
 
   const pushPacket = useCallback((log: PacketLog) => {
+    if (pausedRef.current) return;
     setPackets((prev) => [log, ...prev.slice(0, 39)]);
   }, []);
 
@@ -107,6 +117,14 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
   const isWaitingForQuickMatch = mode === 'quick_match' && p1.gameState?.status === 'WAITING';
   const isCountingDown = isWaitingForQuickMatch && botRequest !== 'requested' && botRequest !== 'queue_closed';
   const seconds = p1.gameState?.remainingSecs ?? 60;
+
+  useEffect(() => {
+    if (p1.gameState?.status === 'WAITING') {
+      setReadySent(false);
+      setBotRequest('idle');
+      setRemoteReadyRequested(false);
+    }
+  }, [p1.gameState?.status]);
 
   useEffect(() => {
     if (!isCountingDown) return;
@@ -172,7 +190,7 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
     let p2Boost = false;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof Element && e.target.closest('dialog')) return;
+      if (e.target instanceof Element && e.target.closest('dialog, input, textarea, select, [contenteditable]')) return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
       }
@@ -231,11 +249,21 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
       }
     };
 
+    const releaseBoost = () => {
+      if (p1Boost) sendP1Input('', false);
+      if (p2Boost) sendP2Input('', false);
+      p1Boost = false;
+      p2Boost = false;
+    };
+
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', releaseBoost);
     return () => {
+      releaseBoost();
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', releaseBoost);
     };
   }, [isPlaying, isPrivateInvite, isSplit, singleControlScheme, sendP1Input, sendP2Input]);
 
@@ -263,6 +291,34 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
 
   const gameOverData = p1.gameOver || p2.gameOver;
   const activeSnakes = p1.gameState?.snakes || [];
+  const names = Object.fromEntries(activeSnakes.map((snake) => [snake.id, snake.name]));
+  const localSnake = activeSnakes.find((snake) => snake.name === localName);
+  const secondSnake = p2.gameState?.snakes.find((snake) => snake.name === 'Player_2 (ARROWS)');
+  const failure = p1.closeReason || (isSplit ? p2.closeReason : null);
+  const failureText = failure && Object.prototype.hasOwnProperty.call(text, failure)
+    ? text[failure as 'invalid_room' | 'room_full' | 'bot_unavailable' | 'room_expired' | 'opponent_left' | 'connection_lost']
+    : text.connection_lost;
+  const retryConnection = () => {
+    if (mode !== 'pvp_invite') {
+      void playAgain();
+      return;
+    }
+    setReadySent(false);
+    setRemoteReadyRequested(false);
+    setPackets([]);
+    p1.retry();
+  };
+  const playAgain = async () => {
+    setRematchPending(true);
+    setRematchError(false);
+    try {
+      if (!(await onRematch())) setRematchError(true);
+    } catch {
+      setRematchError(true);
+    } finally {
+      setRematchPending(false);
+    }
+  };
   const visiblePackets = packets.filter((packet) =>
     packetFilter === 'ALL' || (packetFilter === 'SERVER' ? isServerPacket(packet) : packet.type === 'INPUT'),
   );
@@ -294,13 +350,13 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
         </div>
 
         {/* Live Scoreboard */}
-        <div className="flex items-center gap-4 font-mono text-sm font-bold">
+        <div className="flex flex-wrap items-center gap-4 font-mono text-sm font-bold">
           {activeSnakes.map((s) => {
             const { fill, text } = getSnakeColors(s.name);
             return (
               <div
                 key={s.id}
-                className="border-2 border-ink px-3 py-1"
+                className="max-w-full break-all border-2 border-ink px-3 py-1"
                 style={{ backgroundColor: fill, color: text }}
               >
                 {s.name}: {s.score} {ui.points} {s.isBot ? `[${ui.ai}]` : ''}
@@ -321,6 +377,12 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
           </div>
         )}
       </div>
+
+      {p1.gameState?.status === 'COUNTDOWN' && (
+        <p role="status" className="mb-4 border-2 border-ink bg-[#FDE047] p-3 text-center font-mono text-lg font-black">
+          {text.countdown} {p1.gameState.countdownSecs ?? 3}
+        </p>
+      )}
 
       {isWaitingForInvite && (
         <Modal titleId="waiting-for-player" title={ui.waitingForPlayer}>
@@ -367,6 +429,7 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
             <li>{t.rule1}</li>
             <li>{t.rule2}</li>
             <li>{t.rule3}</li>
+            <li>{text.foodRule}</li>
           </ul>
           <div role="group" aria-label={t.controlsHeader} className="mt-4 border-2 border-[#18181B] bg-[#F4F4F0] p-3 font-mono text-xs">
             {isSplit ? (
@@ -456,6 +519,13 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
             )}
           />
 
+          {localSnake && (
+            <p role="status" className="mt-2 w-full max-w-[var(--canvas-size)] border-2 border-ink bg-paper px-3 py-1 font-mono text-xs font-bold">
+              {localSnake.stunTicks ? text.stunned + ' · ' + (localSnake.stunTicks / 10).toFixed(1) + 's'
+                : localSnake.body.length > 3 ? text.boostReady : text.boostLocked}
+            </p>
+          )}
+
           {/* Network Telemetry & Chaos Lag Simulator */}
           <div className="mt-3 w-full max-w-[var(--canvas-size)] border-2 border-[#18181B] bg-white p-3 font-mono text-xs shadow-[3px_3px_0px_#18181B]">
             <div className="flex justify-between font-bold">
@@ -463,27 +533,14 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
               <span>RTT: {p1.pingMs}{ui.ms}</span>
               <span>{ui.tick}: #{p1.gameState?.tick ?? 0}</span>
             </div>
-            <div className="mt-2.5 border-t border-[#E4E4E7] pt-2">
-              <label className="flex items-center justify-between font-bold text-[#EA580C]">
-                <span>{t.simulatedLag(p1Lag)}</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={300}
-                  step={25}
-                  value={p1Lag}
-                  onChange={(e) => setP1Lag(Number(e.target.value))}
-                  className="w-36 accent-[#18181B]"
-                />
-              </label>
-            </div>
+            <NetworkControls lang={lang} value={p1Lag} onChange={setP1Lag} />
           </div>
         </div>
 
         {/* Center Live WebSocket Packet Inspector */}
         <div
           className="flex min-w-0 flex-col border-2 border-[#18181B] bg-white shadow-[4px_4px_0px_#18181B]"
-          style={{ height: canvasSize + 115 }}
+          style={{ height: canvasSize + 216 }}
         >
           <div className="border-b-2 border-ink bg-ink px-3 py-2 font-mono font-bold text-boost">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -503,6 +560,23 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
                 </button>
               ))}
             </div>
+            <button type="button" onClick={() => setStreamPaused((value) => !value)}
+              className="ml-2 border border-boost px-2 py-0.5 text-[10px]">
+              {streamPaused ? text.resume : text.pause}
+            </button>
+          </div>
+          <div className="border-b border-ink bg-paper p-2 text-xs">
+            <p>{text.networkHelp}</p>
+            {isSplit && (
+              <details className="mt-2">
+                <summary className="cursor-pointer font-bold">{text.guided}</summary>
+                <p className="mt-1">{text.guide}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setP2Lag(300)} className="border border-ink bg-boost px-2 py-1 font-bold">{text.applyGuide}</button>
+                  <button type="button" onClick={() => { setP1Lag(0); setP2Lag(0); }} className="border border-ink px-2 py-1">{text.resetDelay}</button>
+                </div>
+              </details>
+            )}
           </div>
           <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5 font-mono text-[11px]">
             {visiblePackets.length === 0 && (
@@ -514,7 +588,7 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
               const fromServer = isServerPacket(pkt);
               const toServer = pkt.type === 'INPUT' || pkt.type === 'READY';
               const route = fromServer
-                ? `GO -> ${pkt.type === 'PONG' ? pkt.source : 'ALL'}`
+                ? `GO -> ${pkt.source}`
                 : toServer ? `${pkt.source} -> GO` : `${pkt.source} · LOCAL`;
               const color = fromServer
                 ? 'bg-[#F7FEE7] border-l-4 border-l-[#84CC16]'
@@ -528,7 +602,13 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
                     <span className="font-bold text-ink">[{route}]</span>
                     <span>{pkt.ts}</span>
                   </div>
-                  <div className="mt-0.5 break-words font-semibold text-ink">{pkt.summary}</div>
+                  <div className="mt-0.5 break-words font-semibold text-ink">{describePacket(pkt.summary, pkt.raw, names, lang)}</div>
+                  {pkt.raw !== undefined && (
+                    <details className="mt-1">
+                      <summary className="cursor-pointer text-[#52525B]">{text.raw}</summary>
+                      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(pkt.raw, null, 2)}</pre>
+                    </details>
+                  )}
                 </div>
               );
             })}
@@ -538,7 +618,7 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
         {/* Right Socket Client (Split-Screen Demo Only) */}
         {isSplit && (
           <div className="flex min-w-0 flex-col items-center">
-            <div className="mb-2 flex w-full max-w-[var(--canvas-size)] items-center justify-between border-2 border-[#18181B] bg-[#EA580C] px-3 py-1.5 font-mono text-xs font-bold text-white">
+            <div className="mb-2 flex w-full max-w-[var(--canvas-size)] items-center justify-between border-2 border-[#18181B] bg-[#EA580C] px-3 py-1.5 font-mono text-xs font-bold text-ink">
               <span>{ui.client} 2 • {ui.arrowsRightShift}</span>
               <span>{p2.connected ? ui.openSocket : ui.closedSocket}</span>
             </div>
@@ -556,20 +636,11 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
                 <span>RTT: {p2.pingMs}{ui.ms}</span>
                 <span>{ui.tick}: #{p2.gameState?.tick ?? 0}</span>
               </div>
-              <div className="mt-2.5 border-t border-[#E4E4E7] pt-2">
-                <label className="flex items-center justify-between font-bold text-[#EA580C]">
-                  <span>{t.simulatedLag(p2Lag)}</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={300}
-                    step={25}
-                    value={p2Lag}
-                    onChange={(e) => setP2Lag(Number(e.target.value))}
-                    className="w-36 accent-[#18181B]"
-                  />
-                </label>
-              </div>
+              {secondSnake && <p role="status" className="mt-2 font-bold">
+                {secondSnake.stunTicks ? text.stunned + ' · ' + (secondSnake.stunTicks / 10).toFixed(1) + 's'
+                  : secondSnake.body.length > 3 ? text.boostReady : text.boostLocked}
+              </p>}
+              <NetworkControls lang={lang} value={p2Lag} onChange={setP2Lag} />
             </div>
           </div>
         )}
@@ -585,16 +656,16 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
             className="w-full max-w-md space-y-4 border-2 border-[#18181B] bg-white p-6 shadow-[4px_4px_0px_#18181B]"
           >
             <h2 id="match-complete" className="font-mono text-lg font-black">
-              {t.matchComplete} • {gameOverData.reason === 'TIME_UP' ? ui.timeUp : gameOverData.reason}
+              {t.matchComplete} • {gameOverData.reason === 'TIME_UP' ? ui.timeUp : gameOverData.reason === 'DISCONNECT' ? text.opponent_left : gameOverData.reason}
             </h2>
             <p className="text-2xl font-black">
               {gameOverData.winnerId
                 ? `${t.winnerPrefix} ${activeSnakes.find((s) => s.id === gameOverData.winnerId)?.name || gameOverData.winnerId}`
                 : gameOverData.reason === 'HEAD_ON_DRAW' ? t.drawText : ui.draw}
             </p>
-            <p className="text-sm">
+            {gameOverData.replayId && <p className="text-sm">
               {gameOverData.analytics ? t.gameOverSub : ui.heatmapPending}
-            </p>
+            </p>}
             {gameOverData.replayId && (
               <button
                 onClick={() => onOpenReplay(gameOverData.replayId)}
@@ -603,6 +674,8 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
                 {t.watchReplayBtn}
               </button>
             )}
+            <button onClick={playAgain} disabled={rematchPending} className="w-full border-2 border-ink bg-boost px-4 py-3 font-mono text-sm font-bold disabled:opacity-50">{rematchPending ? text.creating : text.rematch}</button>
+            {rematchError && <p role="alert" className="text-sm">{text.rematchError}</p>}
             <button
               onClick={onExit}
               className="w-full border-2 border-[#18181B] bg-[#F4F4F0] px-4 py-3 font-mono text-sm font-bold"
@@ -611,6 +684,15 @@ export function Arena({ roomId, mode, playerName, initialControlScheme, windowSi
             </button>
           </section>
         </div>
+      )}
+      {failure && !gameOverData && (
+        <Modal titleId="connection-error" title={text.disconnect}>
+          <p role="alert" className="mt-3 text-sm">{rematchError ? text.rematchError : failureText}</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" disabled={rematchPending} onClick={retryConnection} className="border-2 border-ink bg-boost px-3 py-2 font-mono text-xs font-bold">{text.retry}</button>
+            <button type="button" onClick={onExit} className="border-2 border-ink bg-paper px-3 py-2 font-mono text-xs font-bold">{t.lobbyBtn}</button>
+          </div>
+        </Modal>
       )}
     </div>
   );

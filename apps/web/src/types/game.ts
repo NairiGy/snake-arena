@@ -21,7 +21,8 @@ export interface SnakeState {
 export interface StateTickMsg {
   type: 'STATE_TICK';
   tick: number;
-  status: 'WAITING' | 'READY_CHECK' | 'PLAYING' | 'GAME_OVER';
+  status: 'WAITING' | 'READY_CHECK' | 'COUNTDOWN' | 'PLAYING' | 'GAME_OVER';
+  countdownSecs?: number;
   remainingSecs: number;
   snakes: SnakeState[];
   food: Point[];
@@ -46,6 +47,7 @@ export interface PacketLog {
   source: string;
   type: 'CONNECT' | 'DISCONNECT' | 'INPUT' | 'READY' | 'PONG' | 'STATE_TICK' | 'GAME_OVER';
   summary: string;
+  raw?: unknown;
 }
 
 export type GameMode = 'split_demo' | 'bot' | 'pvp_invite' | 'quick_match';

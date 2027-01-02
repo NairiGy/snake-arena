@@ -1,16 +1,16 @@
 package main
 
 import (
-	"bytes"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
-	"maps"
+	"log/slog"
 	"math/rand"
 	"net/http"
 	"os"
-	"path/filepath"
-	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -45,54 +45,6 @@ type LeaderboardEntry struct {
 	IsBot  bool   `json:"isBot"`
 }
 
-type Store struct {
-	mu          sync.RWMutex
-	filePath    string
-	Replays     map[string]map[string]interface{} `json:"replays"`
-	Leaderboard map[string]*LeaderboardEntry      `json:"leaderboard"`
-}
-
-func NewStore(dataDir string) *Store {
-	_ = os.MkdirAll(dataDir, 0755)
-	fp := filepath.Join(dataDir, "store.json")
-	st := &Store{
-		filePath:    fp,
-		Replays:     make(map[string]map[string]interface{}),
-		Leaderboard: make(map[string]*LeaderboardEntry),
-	}
-	if raw, err := os.ReadFile(fp); err == nil {
-		_ = json.Unmarshal(raw, st)
-	}
-	return st
-}
-
-func (st *Store) SaveMatch(replay map[string]interface{}, snakes []*Snake, winnerID *string) {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-
-	alreadySaved := false
-	if repID, ok := replay["replayId"].(string); ok && repID != "" {
-		_, alreadySaved = st.Replays[repID]
-		st.Replays[repID] = replay
-	}
-	if !alreadySaved {
-		for _, s := range snakes {
-			entry, exists := st.Leaderboard[s.Name]
-			if !exists {
-				entry = &LeaderboardEntry{Name: s.Name, IsBot: s.IsBot}
-				st.Leaderboard[s.Name] = entry
-			}
-			entry.Points += s.Score
-			if winnerID != nil && *winnerID == s.ID {
-				entry.Wins++
-			}
-		}
-	}
-	if raw, err := json.MarshalIndent(st, "", "  "); err == nil {
-		_ = os.WriteFile(st.filePath, raw, 0644)
-	}
-}
-
 type Server struct {
 	mu           sync.Mutex
 	rooms        map[string]*Room
@@ -112,9 +64,13 @@ func NewServer() *Server {
 	if dataDir == "" {
 		dataDir = "./data"
 	}
+	store, err := NewStore(dataDir)
+	if err != nil {
+		log.Fatal(err)
+	}
 	return &Server{
 		rooms: make(map[string]*Room),
-		store: NewStore(dataDir),
+		store: store,
 		aiURL: aiURL,
 	}
 }
@@ -122,8 +78,9 @@ func NewServer() *Server {
 func (r *Room) broadcastStateLocked() {
 	msg := StateTickMsg{
 		Type:          "STATE_TICK",
+		CountdownSecs: r.CountdownSecs,
 		Tick:          r.Tick,
-		RemainingSecs: max(0, (MatchMaxTicks-r.Tick)/10),
+		RemainingSecs: max(0, (MatchMaxTicks-r.Tick+9)/10),
 		Status:        r.Status,
 		Snakes:        r.orderedSnakesLocked(),
 		Food:          r.Food,
@@ -160,14 +117,6 @@ func (r *Room) broadcastGameOver(analytics map[string]interface{}) {
 	r.mu.Unlock()
 }
 
-func (s *Server) spawnBotAsync(roomID string) {
-	go func() {
-		payload, _ := json.Marshal(map[string]string{"roomId": roomID})
-		client := &http.Client{Timeout: 3 * time.Second}
-		_, _ = client.Post(s.aiURL+"/spawn-bot", "application/json", bytes.NewBuffer(payload))
-	}()
-}
-
 func (s *Server) clearQuickMatchLocked() string {
 	roomID := s.quickMatchID
 	s.quickMatchID = ""
@@ -178,98 +127,12 @@ func (s *Server) clearQuickMatchLocked() string {
 	return roomID
 }
 
-func (s *Server) spawnWaitingQuickMatchBot(roomID string) bool {
-	s.mu.Lock()
-	if roomID == "" || s.quickMatchID != roomID {
-		s.mu.Unlock()
-		return false
-	}
-	s.clearQuickMatchLocked()
-	s.mu.Unlock()
-	s.spawnBotAsync(roomID)
-	return true
-}
-
-func (s *Server) getOrCreateRoom(id string) *Room {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.getOrCreateRoomLocked(id)
-}
-
-func (s *Server) getOrCreateRoomLocked(id string) *Room {
-	if r, ok := s.rooms[id]; ok {
-		return r
-	}
-	r := NewRoom(id, func(finished *Room) {
-		s.handleGameOver(finished)
-	})
-	s.rooms[id] = r
-	return r
-}
-
-func (s *Server) disconnectClient(client *Client) {
-	room := client.Room
-	// Match the join lock order so room removal cannot race with a new connection.
-	s.mu.Lock()
-	room.mu.Lock()
-	if room.Clients[client.ID] == client {
-		delete(room.Clients, client.ID)
-	}
-	if len(room.Clients) == 0 {
-		room.stop()
-		if s.rooms[room.ID] == room {
-			delete(s.rooms, room.ID)
-			if s.quickMatchID == room.ID {
-				s.clearQuickMatchLocked()
-			}
-		}
-	}
-	room.mu.Unlock()
-	s.mu.Unlock()
-	close(client.SendCh)
-}
-
-func (s *Server) handleGameOver(r *Room) {
-	r.mu.Lock()
-	snakesSnapshot := r.orderedSnakesLocked()
-	replayPayload := map[string]interface{}{
-		"replayId":     r.ReplayID,
-		"winnerId":     r.WinnerID,
-		"reason":       r.Reason,
-		"totalTicks":   r.Tick,
-		"frames":       r.Frames,
-		"inputHistory": r.InputHistory,
-		"snakes":       snakesSnapshot,
-		"createdAt":    time.Now().UTC().Format(time.RFC3339),
-	}
-	winnerCopy := r.WinnerID
-	r.mu.Unlock()
-
-	s.store.SaveMatch(replayPayload, snakesSnapshot, winnerCopy)
-	r.broadcastGameOver(nil)
-
-	go func() {
-		var analytics map[string]interface{}
-		body, _ := json.Marshal(replayPayload)
-		client := &http.Client{Timeout: 3 * time.Second}
-		resp, err := client.Post(s.aiURL+"/analyze-match", "application/json", bytes.NewBuffer(body))
-		if err == nil {
-			defer resp.Body.Close()
-			if resp.StatusCode == http.StatusOK && json.NewDecoder(resp.Body).Decode(&analytics) == nil && analytics != nil {
-				enrichedReplay := maps.Clone(replayPayload)
-				enrichedReplay["analytics"] = analytics
-				s.store.SaveMatch(enrichedReplay, snakesSnapshot, winnerCopy)
-			}
-		}
-	}()
-}
-
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	roomID := r.URL.Query().Get("roomId")
 	name := r.URL.Query().Get("name")
 	isBot := r.URL.Query().Get("isBot") == "true"
-	if roomID == "" {
-		roomID = "default"
+	if len(name) > 64 {
+		name = ""
 	}
 	if name == "" {
 		name = fmt.Sprintf("Player_%d", rand.Intn(999))
@@ -280,31 +143,17 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.mu.Lock()
-	if isBot && s.rooms[roomID] == nil {
-		s.mu.Unlock()
-		_ = conn.Close()
+	client, reason := s.join(roomID, name, isBot, r.URL.Query().Get("token"), conn)
+	if reason != "" {
+		closeSocket(conn, reason)
 		return
 	}
-	room := s.getOrCreateRoomLocked(roomID)
-	playerID := fmt.Sprintf("p_%020d", s.nextPlayerID.Add(1))
-	client := &Client{
-		ID:     playerID,
-		Room:   room,
-		Conn:   conn,
-		SendCh: make(chan []byte, 32),
-	}
-
-	room.mu.Lock()
-	room.Clients[playerID] = client
-	room.mu.Unlock()
-	s.mu.Unlock()
-
-	room.AddPlayer(playerID, name, isBot)
-
+	room, playerID := client.Room, client.ID
+	conn.SetReadLimit(4096)
 	go func() {
 		defer conn.Close()
 		for msg := range client.SendCh {
+			conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 			if err := conn.WriteMessage(websocket.TextMessage, msg); err != nil {
 				return
 			}
@@ -333,7 +182,11 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 				"clientTime": msg.ClientTime,
 				"serverTime": time.Now().UnixMilli(),
 			})
-			client.SendCh <- pong
+			select {
+			case client.SendCh <- pong:
+			default:
+				return
+			}
 		}
 	}
 }
@@ -352,16 +205,16 @@ func withCORS(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func main() {
-	srv := NewServer()
+func (srv *Server) routes() http.Handler {
+	mux := http.NewServeMux()
 
 	health := withCORS(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "ok", "ts": time.Now().UnixMilli()})
 	})
-	http.HandleFunc("/health", health)
-	http.HandleFunc("/api/health", health)
+	mux.HandleFunc("/health", health)
+	mux.HandleFunc("/api/health", health)
 
-	http.HandleFunc("/api/rooms/spawn-bot", withCORS(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/rooms/spawn-bot", withCORS(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", "POST, OPTIONS")
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -380,93 +233,61 @@ func main() {
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "bot_spawned"})
 	}))
 
-	http.HandleFunc("/api/rooms", withCORS(func(w http.ResponseWriter, r *http.Request) {
-		mode := r.URL.Query().Get("mode")
-
-		if mode == "quick_match" {
-			srv.mu.Lock()
-			if srv.quickMatchID != "" {
-				matchedID := srv.clearQuickMatchLocked()
-				srv.mu.Unlock()
-				_ = json.NewEncoder(w).Encode(map[string]string{"roomId": matchedID, "matched": "human"})
-				return
-			}
-
-			id := fmt.Sprintf("%04x", rand.Intn(0xffff))
-			srv.quickMatchID = id
-			srv.quickTimer = time.AfterFunc(quickMatchWait, func() {
-				srv.spawnWaitingQuickMatchBot(id)
-			})
-			srv.mu.Unlock()
-
-			srv.getOrCreateRoom(id)
-			_ = json.NewEncoder(w).Encode(map[string]string{"roomId": id, "matched": "waiting"})
+	mux.HandleFunc("/api/rooms", withCORS(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" {
+			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
-
-		id := fmt.Sprintf("%04x", rand.Intn(0xffff))
-		srv.getOrCreateRoom(id)
-		if mode == "bot" {
-			srv.spawnBotAsync(id)
-		}
-		_ = json.NewEncoder(w).Encode(map[string]string{"roomId": id})
-	}))
-
-	http.HandleFunc("/api/replays", withCORS(func(w http.ResponseWriter, r *http.Request) {
-		srv.store.mu.RLock()
-		list := make([]map[string]interface{}, 0, len(srv.store.Replays))
-		for _, rep := range srv.store.Replays {
-			list = append(list, map[string]interface{}{
-				"replayId":   rep["replayId"],
-				"winnerId":   rep["winnerId"],
-				"reason":     rep["reason"],
-				"totalTicks": rep["totalTicks"],
-				"createdAt":  rep["createdAt"],
-			})
-		}
-		srv.store.mu.RUnlock()
-		_ = json.NewEncoder(w).Encode(list)
-	}))
-
-	http.HandleFunc("/api/replays/", withCORS(func(w http.ResponseWriter, r *http.Request) {
-		id := r.URL.Path[len("/api/replays/"):]
-		srv.store.mu.RLock()
-		rep, ok := srv.store.Replays[id]
-		srv.store.mu.RUnlock()
-		if !ok {
-			http.NotFound(w, r)
+		id, matched := srv.createRoom(r.URL.Query().Get("mode"), r.URL.Query().Get("difficulty"))
+		if id == "" {
+			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(rep)
+		_ = json.NewEncoder(w).Encode(map[string]string{"roomId": id, "matched": matched})
 	}))
-
-	http.HandleFunc("/api/leaderboard", withCORS(func(w http.ResponseWriter, r *http.Request) {
-		srv.store.mu.RLock()
-		entries := make([]*LeaderboardEntry, 0, len(srv.store.Leaderboard))
-		for _, e := range srv.store.Leaderboard {
-			entries = append(entries, e)
-		}
-		srv.store.mu.RUnlock()
-
-		sort.Slice(entries, func(i, j int) bool {
-			if entries[i].Wins == entries[j].Wins {
-				return entries[i].Points > entries[j].Points
-			}
-			return entries[i].Wins > entries[j].Wins
-		})
-		_ = json.NewEncoder(w).Encode(entries)
+	mux.HandleFunc("/api/replays", withCORS(func(w http.ResponseWriter, r *http.Request) {
+		list, err := srv.store.summaries()
+		respond(w, list, err)
 	}))
-
-	http.HandleFunc("/ws", srv.handleWS)
+	mux.HandleFunc("/api/replays/", withCORS(func(w http.ResponseWriter, r *http.Request) {
+		rep, err := srv.store.replay(strings.TrimPrefix(r.URL.Path, "/api/replays/"))
+		respond(w, rep, err)
+	}))
+	mux.HandleFunc("/api/leaderboard", withCORS(func(w http.ResponseWriter, r *http.Request) {
+		entries, err := srv.store.scores()
+		respond(w, entries, err)
+	}))
+	mux.HandleFunc("/ws", srv.handleWS)
 
 	if webDir := os.Getenv("WEB_DIR"); webDir != "" {
-		http.Handle("/", http.FileServer(http.Dir(webDir)))
+		mux.Handle("/", http.FileServer(http.Dir(webDir)))
 	}
 
+	return mux
+}
+
+func respond(w http.ResponseWriter, v any, err error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		w.WriteHeader(404)
+		return
+	}
+	if err != nil {
+		slog.Error("store read", "error", err)
+		w.WriteHeader(500)
+		return
+	}
+	if err = json.NewEncoder(w).Encode(v); err != nil {
+		slog.Warn("write response", "error", err)
+	}
+}
+
+func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	srv := NewServer()
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
 	log.Printf("Go Game Server listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, nil))
+	log.Fatal(http.ListenAndServe(":"+port, srv.routes()))
 }
