@@ -52,13 +52,30 @@ func state(t *testing.T, c *websocket.Conn, status string) StateTickMsg {
 func expectClosed(t *testing.T, c *websocket.Conn, reason string) {
 	t.Helper()
 	c.SetReadDeadline(time.Now().Add(8 * time.Second))
+	received := false
 	for {
-		_, _, err := c.ReadMessage()
+		_, raw, err := c.ReadMessage()
 		if err == nil {
+			var msg struct {
+				Type, Reason string
+				Ack          bool
+			}
+			if err = json.Unmarshal(raw, &msg); err != nil {
+				t.Fatal(err)
+			}
+			if msg.Type == "ROOM_ERROR" {
+				if msg.Reason != reason {
+					t.Fatalf("expected %s, got %s", reason, msg.Reason)
+				}
+				received = true
+				if msg.Ack {
+					_ = c.WriteJSON(InboundMsg{Type: "ERROR_ACK"})
+				}
+			}
 			continue
 		}
 		var e *websocket.CloseError
-		if !errors.As(err, &e) || e.Text != reason {
+		if !received || !errors.As(err, &e) || e.Text != reason {
 			t.Fatalf("want %s, got %v", reason, err)
 		}
 		return

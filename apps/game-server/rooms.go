@@ -128,9 +128,27 @@ func (s *Server) requestBotLocked(r *Room) {
 	}()
 }
 
-func closeSocket(c *websocket.Conn, reason string) {
-	_ = c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4001, reason), time.Now().Add(time.Second))
-	c.Close()
+func (c *Client) write(data []byte) error {
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	c.Conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	return c.Conn.WriteMessage(websocket.TextMessage, data)
+}
+
+// Some intermediaries drop the close reason. Deliver it in-band as well.
+func (c *Client) sendRoomError(reason string) {
+	msg, _ := json.Marshal(map[string]any{"type": "ROOM_ERROR", "reason": reason, "ack": c.Room == nil})
+	_ = c.write(msg)
+}
+
+func (c *Client) reject(reason string) {
+	c.sendRoomError(reason)
+	c.closeWithReason(reason)
+}
+
+func (c *Client) closeWithReason(reason string) {
+	_ = c.Conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4001, reason), time.Now().Add(time.Second))
+	c.Conn.Close()
 }
 
 func (s *Server) removeLocked(r *Room) {
@@ -152,17 +170,17 @@ func (s *Server) removeLocked(r *Room) {
 func (s *Server) expire(r *Room, reason string) {
 	s.mu.Lock()
 	r.mu.Lock()
-	var conns []*websocket.Conn
+	var conns []*Client
 	if s.rooms[r.ID] == r && (r.Status == "WAITING" || (reason == "room_expired" && r.Status == "READY_CHECK")) {
 		s.removeLocked(r)
 		for _, c := range r.Clients {
-			conns = append(conns, c.Conn)
+			conns = append(conns, c)
 		}
 	}
 	r.mu.Unlock()
 	s.mu.Unlock()
 	for _, c := range conns {
-		closeSocket(c, reason)
+		c.reject(reason)
 	}
 }
 
@@ -208,7 +226,7 @@ func (s *Server) disconnectClient(c *Client) {
 	r.mu.Lock()
 	delete(r.Clients, c.ID)
 	close(c.SendCh)
-	var notify *websocket.Conn
+	var notify *Client
 	finished := false
 	switch {
 	case len(r.Clients) == 0:
@@ -230,7 +248,7 @@ func (s *Server) disconnectClient(c *Client) {
 		if r.botRequested {
 			s.removeLocked(r)
 			for _, other := range r.Clients {
-				notify = other.Conn
+				notify = other
 			}
 		} else {
 			if r.quick {
@@ -245,7 +263,7 @@ func (s *Server) disconnectClient(c *Client) {
 	r.mu.Unlock()
 	s.mu.Unlock()
 	if notify != nil {
-		closeSocket(notify, "bot_unavailable")
+		notify.reject("bot_unavailable")
 	}
 	if finished {
 		r.broadcastGameOver(nil)

@@ -25,10 +25,11 @@ var upgrader = websocket.Upgrader{
 const quickMatchWait = 20 * time.Second
 
 type Client struct {
-	ID     string
-	Room   *Room
-	Conn   *websocket.Conn
-	SendCh chan []byte
+	writeMu sync.Mutex
+	ID      string
+	Room    *Room
+	Conn    *websocket.Conn
+	SendCh  chan []byte
 }
 
 type InboundMsg struct {
@@ -145,7 +146,14 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 
 	client, reason := s.join(roomID, name, isBot, r.URL.Query().Get("token"), conn)
 	if reason != "" {
-		closeSocket(conn, reason)
+		// Give the browser a chance to acknowledge an admission error before
+		// tearing down a socket that has only just been upgraded.
+		c := &Client{Conn: conn}
+		c.sendRoomError(reason)
+		conn.SetReadLimit(4096)
+		conn.SetReadDeadline(time.Now().Add(time.Second))
+		_, _, _ = conn.ReadMessage()
+		c.closeWithReason(reason)
 		return
 	}
 	room, playerID := client.Room, client.ID
@@ -153,8 +161,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	go func() {
 		defer conn.Close()
 		for msg := range client.SendCh {
-			conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
-			if err := conn.WriteMessage(websocket.TextMessage, msg); err != nil {
+			if err := client.write(msg); err != nil {
 				return
 			}
 		}

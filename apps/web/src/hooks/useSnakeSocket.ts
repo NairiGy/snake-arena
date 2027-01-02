@@ -78,7 +78,7 @@ export function useSnakeSocket({
 
       ws.onclose = (event) => {
         setConnected(false);
-        setCloseReason(event.reason || 'connection_lost');
+        setCloseReason(current => current || event.reason || 'connection_lost');
         emitLog('DISCONNECT', 'DISCONNECTED', { code: event.code, reason: event.reason });
       };
 
@@ -87,7 +87,10 @@ export function useSnakeSocket({
           if (wsRef.current !== ws) return;
           try {
             const data = JSON.parse(event.data);
-            if (data.type === 'PONG') {
+            if (data.type === 'ROOM_ERROR' && typeof data.reason === 'string') {
+              setCloseReason(data.reason);
+              if (data.ack && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ERROR_ACK' }));
+            } else if (data.type === 'PONG') {
               const rtt = Math.max(1, Date.now() - data.clientTime);
               setPingMs(rtt);
               emitLog('PONG', `PONG (${rtt}ms RTT)`, data);

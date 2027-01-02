@@ -18,6 +18,8 @@ test('mobile visitor can explore the bundled replay', async ({ page }) => {
 });
 
 test('invalid room provides recovery actions', async ({ page }) => {
+  // Simulate a proxy that forwards messages but strips the WebSocket close reason.
+  await page.addInitScript(() => Object.defineProperty(CloseEvent.prototype, 'reason', { get: () => '' }));
   await page.goto('/?room=does-not-exist');
   const dialog = page.getByRole('dialog', { name: 'Connection closed' });
   await expect(dialog).toBeVisible();
